@@ -1,0 +1,37 @@
+//! A stand-in for the two functions of `std::io` that tally calls.
+//!
+//! Stage 0 needs 17 GB to resolve the real `std`'s names, and this machine has 8.
+//! The signatures and bodies follow `library/std/src/io.rt` of https://github.com/anthropics/rattle
+//! (Apache-2.0), without its contracts.
+
+/// Stage 0 calls this in a program that has no `#[global_allocator]`. tally never allocates.
+#[macro_export]
+macro_rules! default_allocator {
+    () => {};
+}
+
+pub mod io {
+    /// Linux's number for an error.
+    #[derive(Clone, Copy)]
+    pub struct Errno(pub u16);
+
+    #[system_call = "read"]
+    unsafe fn raw_read(file: u32, buffer: *mut u8, size: usize) -> isize;
+
+    #[system_call = "write"]
+    unsafe fn raw_write(file: u32, bytes: *const u8, size: usize) -> isize;
+
+    fn decode(answer: isize) -> Result<usize, Errno> {
+        if answer < 0 { Err(Errno(-answer as u16)) } else { Ok(answer as usize) }
+    }
+
+    #[unconfined]
+    pub fn read(file: u32, buffer: &mut [u8]) -> Result<usize, Errno> {
+        decode(unsafe { raw_read(file, buffer.as_mut_ptr(), buffer.len()) })
+    }
+
+    #[unconfined]
+    pub fn write(file: u32, bytes: &[u8]) -> Result<usize, Errno> {
+        decode(unsafe { raw_write(file, bytes.as_ptr(), bytes.len()) })
+    }
+}

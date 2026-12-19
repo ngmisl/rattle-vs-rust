@@ -1,0 +1,18 @@
+-- The spec, run on the bytes of a small text. `wc` says 3 lines and 9 words.
+
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
+from TallySpecs.Spec use inside, lines, words
+
+abbrev pub sample : List ℕ
+sample = [ 104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100, 10, 102, 111, 111, 32, 32, 98, 97, 114, 9, 98, 97, 122, 10, 10, 108, 97, 115, 116, 32, 108, 105, 110, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 110, 101, 119, 108, 105, 110, 101 ]
+
+abbrev pub sample_lines : ℕ
+sample_lines = lines sample
+
+abbrev pub sample_words : ℕ
+sample_words = words false sample
+
+abbrev pub sample_inside : Bool
+sample_inside = inside false sample

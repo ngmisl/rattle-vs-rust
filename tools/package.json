@@ -1,0 +1,8 @@
+{
+  "name": "token-counts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "gpt-tokenizer": "^4.1.2"
+  }
+}

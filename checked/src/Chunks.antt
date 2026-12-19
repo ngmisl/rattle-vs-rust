@@ -1,0 +1,22 @@
+-- Counting a text in chunks gives what counting it whole does.
+-- So tally's loop, which carries `in_word` from one read to the next, adds up to the whole input's counts.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from std.Bool use Bool, not
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+from TallySpecs.Spec use inside, is_space, lines, words
+
+pub lines-append : (xs ys : List ℕ) → lines (xs ++ ys) ≡ lines xs + lines ys
+lines-append [] ys = omega
+lines-append (x ∷ xs) ys = grind (lines-append xs ys)
+
+pub inside-append : (before : Bool) (xs ys : List ℕ)
+    → inside before (xs ++ ys) ≡ inside (inside before xs) ys
+inside-append _ [] _ = refl
+inside-append _ (x ∷ xs) ys = inside-append (not (is_space x)) xs ys
+
+pub words-append : (before : Bool) (xs ys : List ℕ)
+    → words before (xs ++ ys) ≡ words before xs + words (inside before xs) ys
+words-append _ [] _ = omega
+words-append before (x ∷ xs) ys = grind (words-append (not (is_space x)) xs ys)

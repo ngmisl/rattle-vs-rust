@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.tally.crate.given use decimal-given, scan-given
+from Rattle.tally.specs use inside, lines, words
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from native.List use length
+from std.Path use ◌≡◌
+
+-- The counts so far, plus what the bytes that are left add, are the whole chunk's.
+-- The last two lines show that neither count overflows.
+abbrev pub scan {𝓁} : scan-given {𝓁, _}
+scan = record {
+  loop-byte = λ now.
+      (now.lines + lines now.byte-iterator ≡ lines now.chunk.now)
+      × (now.words + words now.inside now.byte-iterator ≡ words now.in_word now.chunk.now)
+      × (inside now.inside now.byte-iterator ≡ inside now.in_word now.chunk.now)
+      × (now.lines + length now.byte-iterator ≤ length now.chunk.now)
+      × (now.words + length now.byte-iterator ≤ length now.chunk.now);
+}
+
+-- `start` stays inside the buffer, and falls on each turn.
+abbrev pub decimal {𝓁} : decimal-given {𝓁, _}
+decimal = record {
+  loop-start = λ now. now.start ≤ 20;
+  loop-start-measure = λ now. now.start;
+}

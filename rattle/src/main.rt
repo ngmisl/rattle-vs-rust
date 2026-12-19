@@ -1,0 +1,105 @@
+//! Counts the lines, words and bytes of its input, like `wc`.
+
+#![targets("x86_64-linux")]
+
+use std::io::{self, Errno};
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+
+/// A space, or one of tab, line feed, vertical tab, form feed and carriage return.
+#[total]
+fn is_space(byte: u8) -> bool
+    ensures { result ≡ specs.is_space byte }
+{
+    byte == 32 || (byte >= 9 && byte <= 13)
+}
+
+/// The lines and words that a chunk adds, and whether it ends inside a word.
+#[total]
+fn scan(chunk: &[u8], in_word: bool) -> (usize, usize, bool)
+    ensures lines { result.0 ≡ specs.lines chunk.now }
+    ensures words { result.1 ≡ specs.words in_word chunk.now }
+    ensures state { result.2 ≡ specs.inside in_word chunk.now }
+{
+    let mut lines = 0;
+    let mut words = 0;
+    let mut inside = in_word;
+    for &byte in chunk {
+        if byte == 10 {
+            lines += 1;
+        }
+        let space = is_space(byte);
+        if !space && !inside {
+            words += 1;
+        }
+        inside = !space;
+    }
+    (lines, words, inside)
+}
+
+/// Writes a number's digits at the end of the buffer, and returns where they start.
+#[total]
+fn decimal(mut number: u64, digits: &mut [u8; 20]) -> usize
+    ensures { result ≤ 20 }
+{
+    let mut start = 20;
+    while start > 0 {
+        start -= 1;
+        digits[start] = 48 + (number % 10) as u8;
+        number /= 10;
+        if number == 0 {
+            break;
+        }
+    }
+    start
+}
+
+/// A write may take only some of the bytes.
+#[unconfined]
+fn write_all(mut bytes: &[u8]) -> Result<(), Errno> {
+    while bytes.len() > 0 {
+        let written = io::write(OUTPUT, bytes)?;
+        bytes = bytes.split_at(written).1;
+    }
+    Ok(())
+}
+
+#[unconfined]
+fn print(number: u64, end: &[u8]) -> Result<(), Errno> {
+    let mut digits = [0; 20];
+    let start = decimal(number, &mut digits);
+    write_all(digits.split_at(start).1)?;
+    write_all(end)
+}
+
+#[unconfined]
+fn tally() -> Result<(), Errno> {
+    let mut buffer = [0; 65536];
+    let mut lines: u64 = 0;
+    let mut words: u64 = 0;
+    let mut bytes: u64 = 0;
+    let mut in_word = false;
+    loop {
+        let count = io::read(INPUT, &mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        let seen = scan(buffer.split_at(count).0, in_word);
+        lines = lines.saturating_add(seen.0 as u64);
+        words = words.saturating_add(seen.1 as u64);
+        bytes = bytes.saturating_add(count as u64);
+        in_word = seen.2;
+    }
+    print(lines, b" ")?;
+    print(words, b" ")?;
+    print(bytes, b"\n")
+}
+
+#[unconfined]
+fn main() -> u8 {
+    match tally() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

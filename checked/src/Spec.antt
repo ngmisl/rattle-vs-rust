@@ -1,0 +1,26 @@
+-- What tally counts, as functions on the list of a chunk's bytes.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- A space, or one of tab, line feed, vertical tab, form feed and carriage return.
+abbrev pub is_space : ℕ → Bool
+is_space byte = (eqb byte 32) || ((leb 9 byte) && (leb byte 13))
+
+-- How many line feeds the bytes have.
+abbrev pub lines : List ℕ → ℕ
+lines [] = 0
+lines (byte ∷ rest) = cond (eqb byte 10) 1 0 + lines rest
+
+-- How many words start in the bytes. `before` says whether the byte before them was in a word.
+abbrev pub words : Bool → List ℕ → ℕ
+words _ [] = 0
+words before (byte ∷ rest) =
+    cond ((not (is_space byte)) && (not before)) 1 0 + words (not (is_space byte)) rest
+
+-- Whether the last byte was in a word.
+abbrev pub inside : Bool → List ℕ → Bool
+inside before [] = before
+inside _ (byte ∷ rest) = inside (not (is_space byte)) rest
