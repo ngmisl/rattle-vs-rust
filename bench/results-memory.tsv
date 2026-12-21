@@ -1,4 +1,8 @@
-rattle-stage0	peak_rss_kb=304
+rattle-O3	peak_rss_kb=124
+rattle-dev	peak_rss_kb=120
+rattle-stage0	peak_rss_kb=308
 rust-release	peak_rss_kb=2128
-rust-debug	peak_rss_kb=2120
+rust-v3	peak_rss_kb=2080
+rust-v3-lto	peak_rss_kb=2008
+rust-debug	peak_rss_kb=2132
 gnu-wc	peak_rss_kb=1688

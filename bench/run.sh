@@ -13,6 +13,6 @@ for program in "$rattle" ../rust/target/release/tally ../rust/target/debug/tally
 done
 
 python3 -I bench.py input.txt 7 rattle-stage0="$rattle" rust-release=../rust/target/release/tally \
-  rust-debug=../rust/target/debug/tally gnu-wc=wc | tee results-speed.tsv
+  rust-debug=../rust/target/debug/tally gnu-wc=wc | tee results-stage0-speed.tsv
 python3 -I rss.py input.txt rattle-stage0="$rattle" rust-release=../rust/target/release/tally \
-  rust-debug=../rust/target/debug/tally gnu-wc=wc | tee results-memory.tsv
+  rust-debug=../rust/target/debug/tally gnu-wc=wc | tee results-stage0-memory.tsv
