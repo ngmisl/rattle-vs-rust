@@ -7,29 +7,32 @@ on its published claims only.
 
 [Rattle](https://github.com/anthropics/rattle) is Anthropic's research preview of a Rust-like language whose
 compiler proves programs against contracts, down to the bytes of the x86-64 Linux executable. Everything here
-is against commit `3237c1496` (2026-12-17), measured on 2026-12-19.
+is against commit `3237c1496` (2026-12-17). It was first measured with Rattle's stage 0 on 2026-12-19, and
+again with the bootstrapped compiler on 2026-12-21.
 
 ## Read this first
 
-Rattle ships no binaries. Bootstrapping its compiler takes four to six hours on 12 cores with 32 GiB of
-memory, and this was done on 2 cores with 8 GB. So:
+Rattle ships no compiler binaries, and bootstrapping one takes hours and 32 GiB of memory. So this
+comparison first used stage 0, the route that the compiler itself is bootstrapped by, which needs only
+AnTT and does not optimize. Since then, [rattle-toolchain](https://github.com/ngmisl/rattle-toolchain) has
+bootstrapped the real compiler, and the numbers below come from its release `rattle-3237c1496bb7`. Still:
 
-- **The Rattle binary was built by stage 0**, the route that the compiler itself is bootstrapped by. It needs
-  only AnTT, Rattle's proof assistant. It checks no proof and its backend does not optimize.
-- **The speed figure is of that bootstrap backend**, not of Rattle's optimizing compiler, which was never built.
-- **The contracts in `main.rt` were never checked against the code.** That needs the full compiler.
+- **Every Rattle binary here is unproved.** The compiler's `build --unproved` checks no proof, so no theorem
+  covers these executables. They have neither Rust's run-time checks nor a proof in their place.
+- **The contracts in `main.rt` were never checked against the code.** That needs a proved build.
 - **The Blood compiler is not released**, so there is no Blood version.
 
 What a machine did check is listed [below](#what-was-checked).
 
 ## Summary
 
-| | Rust 1.97 | Rattle, as built here | Blood |
+| | Rust 1.97, best build | Rattle, `-O3`, unproved | Blood |
 |---|---|---|---|
-| Time for 256 MB | 0.74 s release, 1.84 s debug | 9.95 s, unoptimized bootstrap backend | Not measurable |
-| Peak memory | 2.1 MB | 0.3 MB | Not measurable |
-| Executable | 448 KB, links glibc | 127 KB, static, no libc | Not measurable |
-| Cold build | 0.25 s | 24 min by stage 0, which is no guide to the real compiler | Not measurable |
+| 256 MB of text | 0.55 s | 0.35 s | Not measurable |
+| 256 MB of predictable text | 0.25 s | 0.35 s | Not measurable |
+| Peak memory | 2.0 MB | 0.12 MB | Not measurable |
+| Executable | 375 KB, links glibc | 64 KB, static, no libc | Not measurable |
+| Build from scratch | 0.3 s, with `std` prebuilt | 1 s, compiling `std` too | Not measurable |
 | Tokens | 627 | 770 with contracts, 1,464 with spec and invariants | Unknown, no language reference |
 | Memory safety | Type system, plus run-time checks | Proved, if you build with proofs. None without. | Claimed, unverified |
 | Maturity | Production | Research preview, not audited | Compiler unreleased |
@@ -54,25 +57,57 @@ The Rattle version differs from the Rust one in three ways:
 
 ## Speed
 
-`bench/run.sh` times 7 runs of each on 256 MB of made-up text, and keeps the best. All four print the same
-counts. The machine is a virtual one, with 2 cores of a 2.1 GHz Xeon.
+`bench/run-compiler.sh` builds `tally` with the bootstrapped compiler and with Rust, checks that every
+binary prints what `wc` prints, and times 7 runs of each on two inputs of 256 MB. One is made-up text with
+words of random length. The other is lines of 77 `a`s, where every branch is predictable. The table keeps
+the best run. The machine is a virtual one with 2 cores of a 2.3 GHz Xeon.
 
-| Program | Best | Median | Throughput |
+| Program | Text | Predictable text |
+|---|---|---|
+| Rattle, `-O3` | 0.349 s, 768 MB/s | 0.346 s, 777 MB/s |
+| Rattle, dev build | 0.685 s, 392 MB/s | 0.316 s, 849 MB/s |
+| Rattle, stage 0 | 7.359 s, 36 MB/s | 7.030 s, 38 MB/s |
+| Rust, release | 0.549 s, 489 MB/s | 0.256 s, 1,047 MB/s |
+| Rust, release for x86-64-v3 | 0.545 s, 493 MB/s | 0.256 s, 1,048 MB/s |
+| Rust, x86-64-v3, fat LTO, one codegen unit | 0.546 s, 491 MB/s | 0.252 s, 1,066 MB/s |
+| Rust, debug | 1.356 s, 198 MB/s | 1.156 s, 232 MB/s |
+| GNU `wc` 9.4, C locale | 3.130 s, 86 MB/s | 2.977 s, 90 MB/s |
+
+On text, Rattle's `-O3` build is 1.56 times as fast as Rust's best. On predictable text, Rust's best is
+1.37 times as fast as Rattle's.
+
+The machine code shows why. Neither compiler vectorizes the loop. Rattle's loop over a chunk is 23
+instructions with one branch, its own, and settles spaces, line feeds and word starts with conditional
+moves, with an unrolled copy for full chunks. LLVM's loop has up to 13 branches per byte. In text, whether
+the next byte starts a word is hard to guess, and the mispredictions cost LLVM more than its shorter path
+saves. When every branch is predictable, LLVM wins. Rattle's speed hardly moves with the input.
+
+Rattle compiles for x86-64-v3, with AVX2, by default. Two of the Rust builds target the same level, and it
+made no difference. A proved build would compile through Rattle's `verdict` step rather than
+`build --unproved`, and its speed was not measured.
+
+The stage 0 build is 21 times slower than `-O3`, because its backend is built to be proved and to
+bootstrap, not to optimize. This is one small program on one machine. Rattle's README also reports a
+verified zlib that decompresses about 1.5 times as fast as libdeflate, as a preliminary figure, which was
+not reproduced here.
+
+### Memory, size and build time
+
+| Program | Peak memory | Executable | Stripped |
 |---|---|---|---|
-| Rust, release | 0.744 s | 0.762 s | 361 MB/s |
-| Rust, debug | 1.843 s | 2.085 s | 146 MB/s |
-| GNU `wc` 9.4, C locale | 4.367 s | 4.483 s | 61 MB/s |
-| Rattle, stage 0 | 9.947 s | 10.541 s | 27 MB/s |
+| Rattle, `-O3` | 124 KB | 64 KB | 55 KB |
+| Rattle, stage 0 | 308 KB | 127 KB | 37 KB |
+| Rust, release | 2,128 KB | 448 KB | 344 KB |
+| Rust, x86-64-v3 with LTO | 2,008 KB | 375 KB | 304 KB |
 
-The stage 0 binary is 13 times slower than Rust's release build and 5 times slower than its debug build.
-That measures a backend that is built to be proved and to bootstrap, and it says nothing about the
-optimizing one. Rattle's README states the goal of an O3 backend that is competitive with LLVM's, and
-reports a verified zlib that decompresses about 1.5 times as fast as libdeflate, as a preliminary figure.
-Neither was reproduced here.
+Rattle's executables are static and use no libc. Rust's link glibc, which accounts for most of their
+memory: GNU `wc`, a C program, peaks at 1.7 MB.
 
-On build speed, Rattle's stated goals are debug builds 10 times faster than Rust's and under 100 ms from an
-edit to a binary. Those were not measured either. Stage 0 took 23 min 41 s, most of it compiling `core`
-with an interpreter, after 14 min 55 s to build AnTT.
+The compiler builds `tally` and Rattle's whole standard library from source in about 1 s, as a dev build
+or at `-O3`, in three runs each. Cargo builds the Rust version from a clean target in 0.3 s, with Rust's
+standard library already compiled. Stage 0 took 23 min 41 s, most of it compiling `core` with an
+interpreter. Rattle's stated goal of under 100 ms from an edit to a binary, with `--incremental`, was not
+measured.
 
 ## Tokens
 
@@ -126,8 +161,9 @@ run time: each operator that could overflow or index out of bounds needs a proof
 contracts. A verified program can still abort when it runs out of stack or heap.
 
 **Rattle, without proofs.** There is no guarantee at all, and the threat model says that "even safe code
-can corrupt memory". That is the build in this repository. Its `digits[start]` and its additions have
-neither a run-time check nor a checked proof. So of the two binaries here, the Rust one is the safer.
+can corrupt memory". Every Rattle build in this repository is one, from stage 0 and from the compiler
+alike. Their `digits[start]` and their additions have neither a run-time check nor a checked proof. So the
+Rust binaries are the safer ones here, and the fastest Rattle build is not a safe one.
 
 **Blood.** Its site claims no `unsafe` anywhere, refinement types that prove bounds at compile time, and
 a compiler that drops the bounds and overflow checks it can prove redundant. No compiler or reference is
@@ -178,9 +214,12 @@ By a machine:
 - **Counting in chunks equals counting the whole input.** [`checked/src/Chunks.antt`](checked/src/Chunks.antt)
   proves three lemmas by induction, and AnTT accepts them with no cache. A false variant, in which the
   word count ignores the earlier chunk, is refused with a counterexample.
-- **The binaries agree.** The Rattle binary, both Rust binaries and `wc` print the same counts on eight
-  inputs, including empty input, CRLF text, a word that crosses a chunk boundary and the 256 MB file.
-  On 1 MB of random bytes the three binaries agree with each other, and differ from `wc` as said above.
+- **The binaries agree.** The stage 0 binary, the compiler's dev and `-O3` builds, the Rust builds and
+  `wc` print the same counts on eight inputs, including empty input, CRLF text, a word that crosses a
+  chunk boundary and the 256 MB file. On 1 MB of random bytes the binaries agree with each other, and
+  differ from `wc` as said above. `bench/run-compiler.sh` checks both 256 MB inputs against `wc` again.
+- **`-O3` ran every pass.** The `-O3` build passes with `--no-fallback`, which fails rather than optimizing
+  less, and `--notes` names no function that a pass gave up on.
 - **The backend repeats.** A second run of the build script, which keeps the front end's cached steps
   and runs the backend again, gave the same bytes.
 
@@ -189,8 +228,11 @@ Not checked:
 - **The contracts against the code.** Nothing here shows that `scan` meets its `ensures`, or that the
   invariants are strong enough. The files follow the pattern of the loop example in Rattle's reference.
 - **The backend's proof.** Stage 0 starts by checking it. That check was skipped for lack of memory.
-- **The real `std`.** Stage 0 needs 17 GB to resolve its names, so the binary links
-  [a 37-line stand-in](stage0/standin-std/lib.rt) for the two functions that `tally` calls.
+- **The real `std`, for stage 0.** Stage 0 needs 17 GB to resolve its names, so its binary links
+  [a 37-line stand-in](stage0/standin-std/lib.rt) for the two functions that `tally` calls. The
+  compiler's builds use the real one.
+- **The compiler itself.** It comes from a full bootstrap whose last two stages matched byte for byte, as
+  its release's provenance file says. No theorem covers it, or what it builds without proofs.
 - **The toolchain's pins.** AnTT was built with stable Rust 1.97 and glibc, not the pinned nightly and
   musl, because the pinned toolchain could not be downloaded.
 
@@ -206,6 +248,15 @@ checked/check.sh stage0/build/cargo/release/antt
 ```
 
 The largest step of `stage0/build.sh` was seen at 3.5 GB of memory, and the build left 1.5 GB on disk.
+
+With the bootstrapped compiler, which needs no AnTT and took about 4 minutes on 2 cores:
+
+```sh
+curl -fLO https://github.com/ngmisl/rattle-toolchain/releases/download/rattle-3237c1496bb7/rattle-3237c1496bb7
+sha256sum rattle-3237c1496bb7    # f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+chmod +x rattle-3237c1496bb7
+bench/run-compiler.sh ./rattle-3237c1496bb7 ../rattle [stage0-binary]
+```
 
 ## Sources
 

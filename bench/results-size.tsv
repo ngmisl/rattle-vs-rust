@@ -1,0 +1,8 @@
+program	bytes	stripped
+rattle-O3	63680	55368
+rattle-dev	63824	55368
+rattle-stage0	126976	37152
+rust-release	447952	344080
+rust-v3	447984	344112
+rust-v3-lto	374680	304104
+rust-debug	4454664	354416
