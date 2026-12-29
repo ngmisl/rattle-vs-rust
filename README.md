@@ -1,5 +1,7 @@
 # tally: one small program in Rattle and in Rust
 
+[![Awesome Blood](https://img.shields.io/badge/Awesome-Blood-7a1f2b)](https://ngmisl.github.io/awesome-blood/)
+
 `tally` counts the lines, words and bytes of its input, like `wc`. This repository has it twice, in
 [Rust](rust/src/main.rs) and in [Rattle](rattle/src/main.rt), with the same algorithm line for line, and compares
 the two on speed, tokens, security and memory safety. A third column covers [Blood](https://blood-lang.org),
